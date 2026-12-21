@@ -138,3 +138,31 @@ class TestPerilakuLainTidakBerubah:
         hasil = _jalankan_dengan_max({"data": {"markdown": panjang,
                                                "metadata": {"statusCode": 200}}}, 500)
         assert len(hasil["markdown"]) < len(panjang)
+
+
+class TestEndpoint:
+    def test_posts_to_v2_scrape(self):
+        """Firecrawl mematikan /v1/scrape (HTTP 410 ENDPOINT_REMOVED)."""
+        seen = {}
+
+        class ClientPalsu:
+            def __init__(self, *a, **k):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a, **k):
+                return False
+
+            async def post(self, url, *a, **k):
+                seen["url"] = url
+                return _Respons(payload={"data": {"markdown": "isi", "metadata": {}}})
+
+        asli = httpx.AsyncClient
+        httpx.AsyncClient = ClientPalsu
+        try:
+            asyncio.run(firecrawl.fetch_firecrawl("https://t.test/", 1000, "k"))
+        finally:
+            httpx.AsyncClient = asli
+        assert seen["url"] == "https://api.firecrawl.dev/v2/scrape"

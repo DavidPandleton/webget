@@ -56,7 +56,7 @@ def _coerce_status(value) -> int | None:
 
 
 async def fetch_firecrawl(url, max_chars, key, timeout=30):
-    """Firecrawl escape hatch: POST /v1/scrape, formats markdown.
+    """Firecrawl escape hatch: POST /v2/scrape, formats markdown.
 
     SECURITY LIMITATION (documented, not mitigated): the actual page fetch
     is performed by Firecrawl on THEIR infrastructure. The Firecrawl API
@@ -77,7 +77,7 @@ async def fetch_firecrawl(url, max_chars, key, timeout=30):
     """
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(
-            "https://api.firecrawl.dev/v1/scrape",
+            "https://api.firecrawl.dev/v2/scrape",
             headers={"Authorization": f"Bearer {key}"},
             json={"url": url, "formats": ["markdown"]},
         )
