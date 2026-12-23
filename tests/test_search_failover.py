@@ -59,6 +59,20 @@ def _results(*titles):
     return [{"title": t, "href": f"https://{t}.example/", "body": f"body {t}"} for t in titles]
 
 
+def _alt_engine(*exclude):
+    """Pick an engine from the LIVE ddgs registry, other than *exclude*.
+
+    ddgs rotates its engine list between releases (9.16.1 dropped google and
+    yandex), and a hardcoded name the installed registry no longer knows
+    makes ``_resolve_engine`` silently degrade to "auto" - the failover path
+    the test meant to exercise never runs. Pick from the registry instead.
+    """
+    for name in known_engines():
+        if name not in exclude:
+            return name
+    raise AssertionError("ddgs registry has no usable engine")
+
+
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
     FakeDDGS.script = {}
@@ -82,24 +96,27 @@ class TestNoFailoverOnSuccess:
         assert fake.calls == ["brave"]
 
     def test_success_is_not_retried_on_another_engine(self, fake):
+        alt = _alt_engine("brave")
         fake.script["brave"] = ("ok", _results("a"))
-        fake.script["google"] = ("ok", _results("b"))
+        fake.script[alt] = ("ok", _results("b"))
         search("q", engine="brave")
-        assert "google" not in fake.calls
+        assert alt not in fake.calls
 
 
 class TestFailoverOnError:
     def test_falls_back_to_another_engine_when_first_raises(self, fake):
+        alt = _alt_engine("brave")
         fake.script["brave"] = ("err", "boom")
-        fake.script["google"] = ("ok", _results("g"))
+        fake.script[alt] = ("ok", _results("g"))
         out = search("q", engine="brave")
         assert out[0]["url"] == "https://g.example/"
         assert fake.calls[0] == "brave"
-        assert "google" in fake.calls
+        assert alt in fake.calls
 
     def test_failover_is_announced_on_stderr(self, fake, capsys):
+        alt = _alt_engine("brave")
         fake.script["brave"] = ("err", "boom")
-        fake.script["google"] = ("ok", _results("g"))
+        fake.script[alt] = ("ok", _results("g"))
         search("q", engine="brave")
         err = capsys.readouterr().err
         assert "brave" in err
@@ -206,14 +223,16 @@ class TestEmptyResultIsNotSuccess:
     """
 
     def test_empty_first_engine_falls_over(self, fake):
+        alt = _alt_engine("brave")
         fake.script["brave"] = ("ok", [])
-        fake.script["google"] = ("ok", _results("g"))
+        fake.script[alt] = ("ok", _results("g"))
         out = search("q", engine="brave")
         assert out and out[0]["url"] == "https://g.example/"
 
     def test_empty_first_engine_is_announced(self, fake, capsys):
+        alt = _alt_engine("brave")
         fake.script["brave"] = ("ok", [])
-        fake.script["google"] = ("ok", _results("g"))
+        fake.script[alt] = ("ok", _results("g"))
         search("q", engine="brave")
         assert "brave" in capsys.readouterr().err
 

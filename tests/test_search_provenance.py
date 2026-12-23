@@ -20,7 +20,7 @@ from typing import ClassVar
 
 import pytest
 
-from webget.search import search, search_with_provenance
+from webget.search import known_engines, search, search_with_provenance
 
 
 class FakeDDGS:
@@ -44,6 +44,20 @@ class FakeDDGS:
 
 def _results(*titles):
     return [{"title": t, "href": f"https://{t}.example/", "body": f"b{t}"} for t in titles]
+
+
+def _alt_engine(*exclude):
+    """Pick an engine from the LIVE ddgs registry, other than *exclude*.
+
+    ddgs rotates its engine list between releases (9.16.1 dropped google and
+    yandex); a hardcoded name the installed registry no longer knows makes
+    _resolve_engine silently degrade to "auto" and the failover path under
+    test never runs.
+    """
+    for name in known_engines():
+        if name not in exclude:
+            return name
+    raise AssertionError("ddgs registry has no usable engine")
 
 
 @pytest.fixture
@@ -83,23 +97,26 @@ class TestProvenanceOnSuccess:
 
 class TestProvenanceOnFailover:
     def test_records_the_engine_that_actually_answered(self, fake):
-        fake.script["google"] = ("err", "No results found.")
+        first = _alt_engine("brave")
+        fake.script[first] = ("err", "No results found.")
         fake.script["brave"] = ("ok", _results("b"))
-        _res, prov = search_with_provenance("q", engine="google")
-        assert prov["requested"] == "google"
+        _res, prov = search_with_provenance("q", engine=first)
+        assert prov["requested"] == first
         assert prov["engine"] == "brave"
         assert prov["failed_over"] is True
 
     def test_records_why_the_first_engine_failed(self, fake):
-        fake.script["google"] = ("err", "No results found.")
+        first = _alt_engine("brave")
+        fake.script[first] = ("err", "No results found.")
         fake.script["brave"] = ("ok", _results("b"))
-        _, prov = search_with_provenance("q", engine="google")
+        _, prov = search_with_provenance("q", engine=first)
         assert "No results found" in prov["first_error"]
 
     def test_failed_over_when_first_engine_returned_empty(self, fake):
-        fake.script["google"] = ("ok", [])
+        first = _alt_engine("brave")
+        fake.script[first] = ("ok", [])
         fake.script["brave"] = ("ok", _results("b"))
-        _, prov = search_with_provenance("q", engine="google")
+        _, prov = search_with_provenance("q", engine=first)
         assert prov["failed_over"] is True
         assert prov["engine"] == "brave"
 
