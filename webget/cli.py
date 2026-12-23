@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import sys
+from importlib import metadata as _metadata
 
 from .cache import parse_cookie_file, parse_headers
 from .crawler import crawl_site
@@ -64,6 +65,7 @@ __doc__ = (
     "  --no-cache          Don't read or write the disk cache (private fetch)\n"
     "  --concurrency N     Max concurrent fetches for batch runs (default: 10)\n"
     "  --headless          Run login browser without a window\n"
+    "  --version, -V       Print the webget version and exit\n"
     "\n"
     "Status values: success | login_required | challenge | blocked | error\n"
     "\n"
@@ -135,6 +137,7 @@ def parse_opts(args):
     concurrency = None
     retry_transient = False
     engine = None
+    show_version = False
     remaining = []
     i = 0
     while i < len(args):
@@ -181,6 +184,9 @@ def parse_opts(args):
         elif args[i] == "--strategy" and i + 1 < len(args):
             strategy = args[i + 1]
             i += 2
+        elif args[i] in ("--version", "-V"):
+            show_version = True
+            i += 1
         elif args[i] == "--json":
             json_out = True
             i += 1
@@ -204,7 +210,17 @@ def parse_opts(args):
         concurrency,
         retry_transient,
         engine,
+        show_version,
     )
+
+
+def _version_string():
+    """Return 'webget <versi>' from package metadata, falling back to 0.0.0."""
+    try:
+        versi = _metadata.version("webget-cli")
+    except _metadata.PackageNotFoundError:
+        versi = "0.0.0"
+    return f"webget {versi}"
 
 
 def _search_with_prov(query, n=5, engine=None):
@@ -461,10 +477,15 @@ def main():
             concurrency,
             retry_transient,
             engine,
+            show_version,
         ) = parse_opts(args)
     except (TypeError, ValueError) as exc:
         print(f"error: {exc}")
         sys.exit(2)
+
+    if show_version:
+        print(_version_string())
+        return
 
     if not remaining:
         print(__doc__)
