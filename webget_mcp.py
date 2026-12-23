@@ -83,7 +83,8 @@ async def search(
     "failed_over": bool}. Each result has title/url/snippet.
 
     engine: None/auto = all engines (ddgs default), or a comma-delimited
-    subset like "brave,duckduckgo". Unknown names degrade to auto.
+    subset like "brave,duckduckgo". Unknown names degrade to auto. When
+    omitted, the WEBGET_SEARCH_ENGINE default (if set on the server) applies.
 
     "engine" is the engine that ACTUALLY answered. It can differ from
     "requested_engine" when the requested one failed and webget fell over
@@ -238,7 +239,8 @@ async def search_fetch(
     'webget login URL --profile NAME'). Invalid names and unknown
     profiles are hard errors (never a silent anonymous fallback).
     engine: None/auto = all ddgs engines, or a subset like
-    "brave,duckduckgo". Unknown names degrade to auto.
+    "brave,duckduckgo". Unknown names degrade to auto. When omitted, the
+    WEBGET_SEARCH_ENGINE default (if set on the server) applies.
     """
     result_count = n if n is not None else limit
     for name, value, lo, hi in (

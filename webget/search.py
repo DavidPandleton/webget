@@ -215,6 +215,10 @@ def _failover_chain(first, provider: SearchProvider | None = None):
     order would ship one machine's ISP filtering to every user. Health is
     learned locally at runtime and decays, so it adapts per install.
 
+    `first` may be ``None``/``"auto"`` (the default metasearch path): neither
+    is a registry engine, so every known engine is a failover candidate and
+    health decides the order.
+
     Returns [] when the registry is unavailable, in which case there is
     nothing to fail over to and the original error propagates.
     """
@@ -222,9 +226,10 @@ def _failover_chain(first, provider: SearchProvider | None = None):
     if not known:
         return []
     tried = {e.strip() for e in str(first or "").split(",") if e.strip()}
-    if not tried:
-        return []
+    tried -= {"auto", "all"}
     candidates = [e for e in known if e not in tried]
+    if not candidates:
+        return []
     try:
         from webget import health
 
@@ -258,7 +263,8 @@ def search_with_provenance(
     records which engine actually answered versus which was requested.
 
     provenance keys:
-        requested  - what the caller asked for ("auto" when unspecified)
+        requested  - the engine that was asked for ("auto" when unspecified
+                     and no WEBGET_SEARCH_ENGINE default is set)
         engine     - the engine that returned results, or None if none did
         failed_over- True when `engine` differs from `requested`
         tried      - every engine attempted, in order
@@ -268,6 +274,12 @@ def search_with_provenance(
                         surprising order knows where it came from
     """
     provider = provider or _default_provider()
+
+    if not engine:
+        # Optional per-host default; unset keeps the long-standing ddgs auto
+        # behaviour. The value goes through _resolve_engine below, so an
+        # unknown name warns and degrades to auto exactly like an explicit one.
+        engine = os.environ.get("WEBGET_SEARCH_ENGINE", "").strip() or None
 
     requested = engine if engine else "auto"
     backend = _resolve_engine(engine, provider)
@@ -374,9 +386,7 @@ def search_with_provenance(
     except Exception as e:  # noqa: BLE001 - failover is the point
         first_error = e
 
-    chain = _failover_chain(backend, provider)
-    if backend in (None, "auto"):
-        chain = provider.known_engines()
+    chain = _failover_chain(backend or "auto", provider)
 
     # Walk the chain until the time budget is spent, but never stop before
     # MIN_FAILOVER_ATTEMPTS. `deadline` starts now rather than at the top of
@@ -428,6 +438,9 @@ def search(query, n=5, engine=None, provider: SearchProvider | None = None):
     engine: None/"auto"/"all" = every engine (ddgs default), or a
     comma-delimited subset like "brave,duckduckgo". Unknown names are
     dropped with a warning; if none are known the call degrades to auto.
+    When no engine is passed, ``WEBGET_SEARCH_ENGINE`` (if set) supplies the
+    default; it is validated the same way and never overrides an explicit
+    engine argument.
 
     Failover: when the requested engine either raises OR returns an empty
     list, the remaining registered engines are tried and the first

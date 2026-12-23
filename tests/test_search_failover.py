@@ -29,7 +29,7 @@ from typing import ClassVar
 
 import pytest
 
-from webget.search import known_engines, search
+from webget.search import known_engines, search, search_with_provenance
 
 search_mod = _importlib.import_module("webget.search")
 
@@ -133,6 +133,69 @@ class TestAutoAlsoFailsOver:
         fake.script[None] = ("err", "all upstream engines failed")
         with pytest.raises(RuntimeError, match="all upstream engines failed"):
             search("q")
+
+
+class TestAutoFailoverUsesHealthOrder:
+    """Auto failover must use the SAME health-ranked chain as named engines.
+
+    Regression: the ``backend in (None, "auto")`` branch replaced the
+    health-ordered chain with ``provider.known_engines()`` registry order, so
+    an install whose ledger says ``google`` is dead still walked google first
+    on the default (no ``engine``) path. Health is learned per install; the
+    default path is the most common one, so it must respect it too.
+    """
+
+    class FakeProvider:
+        """Provider seam: auto attempt (no backend) fails, named engines answer."""
+
+        def __init__(self, engines, alive="yahoo"):
+            self.engines = list(engines)
+            self.alive = alive
+            self.calls = []
+
+        def known_engines(self):
+            return list(self.engines)
+
+        def text(self, query, max_results, **kw):
+            backend = kw.get("backend")
+            self.calls.append(backend)
+            if backend is None:
+                raise RuntimeError("auto aggregation failed")
+            if backend == self.alive:
+                return [{"title": "ok", "href": f"https://{backend}.example/", "body": ""}]
+            return []
+
+    def _seed(self, tmp_path, monkeypatch):
+        from webget import health
+
+        monkeypatch.setenv("WEBGET_ENGINE_HEALTH", str(tmp_path / "engine_health.json"))
+        for _ in range(5):
+            health.record("yahoo", True, 0.1)
+            health.record("google", False, 0.0)
+            health.record("brave", False, 0.0)
+
+    def test_auto_failover_tries_the_healthiest_engine_first(self, tmp_path, monkeypatch):
+        self._seed(tmp_path, monkeypatch)
+        provider = self.FakeProvider(["google", "brave", "yahoo"])
+        out, prov = search_with_provenance("q", provider=provider)
+        assert out and out[0]["url"] == "https://yahoo.example/"
+        assert provider.calls[0] is None, "first attempt must be ddgs auto"
+        assert provider.calls[1] == "yahoo", (
+            f"auto failover opened with {provider.calls[1]!r} instead of the healthy engine"
+        )
+        assert prov["engine"] == "yahoo"
+        assert prov["failed_over"] is True
+        assert prov["health_ranked"] is True
+
+    def test_cold_ledger_still_tries_the_full_chain(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("WEBGET_ENGINE_HEALTH", str(tmp_path / "missing.json"))
+        provider = self.FakeProvider(["google", "brave", "yahoo"])
+        out, _ = search_with_provenance("q", provider=provider)
+        assert out and out[0]["url"] == "https://yahoo.example/"
+        # Fresh install: no ranking available, so registry order is preserved
+        # and every engine gets its chance.
+        assert provider.calls[0] is None
+        assert provider.calls[1:] == ["google", "brave", "yahoo"]
 
 
 class TestEmptyResultIsNotSuccess:

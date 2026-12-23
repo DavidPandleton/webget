@@ -34,6 +34,9 @@ class FakeDDGS:
 def _patch_ddgs(monkeypatch):
     FakeDDGS.captured = {}
     monkeypatch.setattr("ddgs.DDGS", FakeDDGS)
+    # An explicit env default from the developer/gateway shell must not leak
+    # into these tests: they pin the unset behaviour.
+    monkeypatch.delenv("WEBGET_SEARCH_ENGINE", raising=False)
     # Keep the engine-health ledger out of the user's state dir. Tests that
     # exercise search() record real observations otherwise, and since the
     # ledger reorders failover, a run would depend on the previous run's file.
@@ -117,6 +120,51 @@ class TestSearchProvider:
         ]
         assert provenance["engine"] == "local-a"
         assert provider.calls == [("q", 2, {"backend": "local-a"})]
+
+
+class TestDefaultEngineEnv:
+    """WEBGET_SEARCH_ENGINE supplies a per-host default engine.
+
+    Hosts differ: on one network yahoo answers and duckduckgo is blocked, on
+    another the reverse. Hardcoding a ranking in the source would ship one
+    machine's ISP filtering to everyone, so the default stays ddgs ``auto``
+    unless the operator opts in with this env var. The value goes through the
+    same validation as an explicit --engine: unknown names warn and degrade.
+    """
+
+    def test_unset_env_keeps_auto(self, monkeypatch):
+        _patch_ddgs(monkeypatch)
+        webget.search("q", n=1)
+        assert FakeDDGS.captured["backend"] is None
+
+    def test_env_sets_default_engine_and_provenance(self, monkeypatch):
+        _patch_ddgs(monkeypatch)
+        monkeypatch.setenv("WEBGET_SEARCH_ENGINE", "brave,duckduckgo")
+        _res, prov = search_with_provenance("q", n=1)
+        assert FakeDDGS.captured["backend"] == "brave,duckduckgo"
+        assert prov["requested"] == "brave,duckduckgo"
+        assert prov["engine"] == "brave,duckduckgo"
+        assert prov["failed_over"] is False
+
+    def test_explicit_engine_overrides_env_default(self, monkeypatch):
+        _patch_ddgs(monkeypatch)
+        monkeypatch.setenv("WEBGET_SEARCH_ENGINE", "brave")
+        webget.search("q", n=1, engine="duckduckgo")
+        assert FakeDDGS.captured["backend"] == "duckduckgo"
+
+    def test_invalid_env_value_warns_and_degrades_to_auto(self, monkeypatch, capsys):
+        _patch_ddgs(monkeypatch)
+        monkeypatch.setenv("WEBGET_SEARCH_ENGINE", "not-a-real-engine")
+        out = webget.search("q", n=1)
+        assert out and out[0]["url"] == "https://e.example/a"
+        assert FakeDDGS.captured["backend"] == "auto"
+        assert "unknown search engine" in capsys.readouterr().err
+
+    def test_blank_env_value_is_ignored(self, monkeypatch):
+        _patch_ddgs(monkeypatch)
+        monkeypatch.setenv("WEBGET_SEARCH_ENGINE", "   ")
+        webget.search("q", n=1)
+        assert FakeDDGS.captured["backend"] is None
 
 
 class TestResolveEngine:
