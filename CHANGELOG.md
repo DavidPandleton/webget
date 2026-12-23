@@ -51,7 +51,7 @@ All notable changes to webget are documented here. Format follows
 - Full offline suite, Ruff, wheel/sdist build, clean Python 3.11 install,
   MCP stdio smoke, and GitHub Actions CI pass.
 
-## [Unreleased]
+## [0.16.3] - 2026-12-24
 
 ### Added
 - `WEBGET_SEARCH_ENGINE` sets a per-host default engine (for example
@@ -61,6 +61,13 @@ All notable changes to webget are documented here. Format follows
   `auto` default.
 
 ### Fixed
+- An all-empty search is no longer reported as an error. ddgs raises
+  `DDGSException("No results found.")` when every engine it queried answered
+  with zero rows and none of them failed; `search_with_provenance` now returns
+  `results: []` (provenance keeps `first_error` and marks `empty: true`)
+  instead of raising `SearchError`. The MCP `search` and `search_fetch`
+  payloads also carry `"empty": true`, so agents can tell a legitimate
+  no-result from a real engine failure (TLS, timeout), which still raises.
 - Auto search failover now respects the learned engine health order. The
   default `engine=None`/`auto` path replaced the health-ranked chain with the
   ddgs registry order, so an install whose ledger marked duckduckgo/google
