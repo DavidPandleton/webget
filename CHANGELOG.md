@@ -53,7 +53,29 @@ All notable changes to webget are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- `WEBGET_SEARCH_ENGINE` sets a per-host default engine (for example
+  `yahoo,brave`) used when a caller passes no engine. The value goes through
+  the same validation as `--engine`: unknown names warn and degrade to
+  `auto`, an explicit engine argument always wins, and unset keeps the ddgs
+  `auto` default.
+
 ### Fixed
+- Auto search failover now respects the learned engine health order. The
+  default `engine=None`/`auto` path replaced the health-ranked chain with the
+  ddgs registry order, so an install whose ledger marked duckduckgo/google
+  dead still walked them first before reaching the engine that answers.
+- Search results with non-absolute hrefs (ddgs `auto` leaking Yahoo's
+  `/go/v1/<token>` redirect) are dropped instead of passed through; an engine
+  whose results all get dropped counts as failed, so failover continues and
+  the health ledger records the failure. `webget su` no longer tries to
+  scrape `/go/v1/...` and returns empty markdown for every hit.
+- Firecrawl requests use the `/v2/scrape` endpoint. `/v1/scrape` was retired
+  and returned HTTP 410 `ENDPOINT_REMOVED`, so every Firecrawl rung failed
+  even with a valid key.
+- `webget doctor` reports `WEBGET_FIRECRAWL_KEY` (the variable `firecrawl.py`
+  actually reads) instead of `FIRECRAWL_API_KEY`, keeps the value masked as
+  `set`, and lists `WEBGET_SEARCH_ENGINE`.
 - Firecrawl results reported the transport status as `status_code`, which is
   always 200 because a non-200 response is rejected earlier. The field now
   carries the target URL's `metadata.statusCode`, and a rejected target
