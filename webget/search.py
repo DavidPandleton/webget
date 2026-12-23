@@ -179,6 +179,29 @@ def _warn(msg):
         pass
 
 
+def _usable_href(href):
+    """Return an absolute http(s) URL for a result href, or None to drop it.
+
+    ddgs can leak an engine's own redirect path as the href: Yahoo's
+    "/go/v1/<token>" links arrive without a host (the yahoo engine only
+    rewrites "/RU=" links, not this newer shape), and any other relative
+    path is just as unfetchable. Letting one through reaches the caller as
+    a "result" that 'webget su' can only fail to scrape, so drop it and let
+    failover look for an engine whose hrefs are usable.
+
+    Protocol-relative "//host/path" is a valid URL missing only its scheme
+    and is repaired to https. Everything that is not http(s) is dropped.
+    """
+    if not isinstance(href, str):
+        return None
+    href = href.strip()
+    if href.startswith("//"):
+        return "https:" + href
+    if href.lower().startswith(("http://", "https://")):
+        return href
+    return None
+
+
 def _failover_chain(first, provider: SearchProvider | None = None):
     """Ordered engines to try when `first` fails: the rest of the registry.
 
@@ -284,10 +307,6 @@ def search_with_provenance(
             # A raise is a data point too: this engine is unhealthy right now.
             _record(label, False, _time.perf_counter() - t0)
             raise
-        # An empty list counts as a failure for health purposes even though
-        # ddgs did not raise - several engines are blocked silently, and
-        # treating that as success would keep them ranked first.
-        _record(label, bool(rows), _time.perf_counter() - t0)
         # Normalisasi dengan toleransi. `body` sudah lama memakai .get(),
         # tapi `title` dan `href` diakses langsung, sehingga SATU baris
         # cacat dari engine yang sehat melempar KeyError dan menggagalkan
@@ -298,10 +317,10 @@ def search_with_provenance(
         # untuk judul yang hilang.
         hasil = []
         for r in rows:
-            href = r.get("href")
+            href = _usable_href(r.get("href"))
             if not href:
-                # Tanpa URL, hasilnya tidak berguna bagi pemanggil
-                # (tidak bisa dibuka). Lewati, jangan gagalkan semuanya.
+                # Tanpa URL absolut yang bisa dibuka, hasilnya tidak
+                # berguna bagi pemanggil. Lewati, jangan gagalkan semuanya.
                 continue
             hasil.append(
                 {
@@ -310,6 +329,12 @@ def search_with_provenance(
                     "snippet": r.get("body") or "",
                 }
             )
+        # An empty list counts as a failure for health purposes even though
+        # ddgs did not raise - several engines are blocked silently, and
+        # treating that as success would keep them ranked first. The same
+        # goes for a list that empties out here because every href was
+        # unusable: the caller got nothing from this engine.
+        _record(label, bool(hasil), _time.perf_counter() - t0)
         return hasil
 
     def _prov(answered):
