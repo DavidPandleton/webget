@@ -80,7 +80,11 @@ async def search(
     """Search the web via the ddgs metasearch.
 
     Returns {"results": [...], "engine": ..., "requested_engine": ...,
-    "failed_over": bool}. Each result has title/url/snippet.
+    "failed_over": bool, "empty": bool}. Each result has title/url/snippet.
+
+    "empty": true means every engine answered with no rows. That is a
+    legitimate no-result (results is []), not an error; the call only raises
+    when an engine actually failed (TLS, timeout).
 
     engine: None/auto = all engines (ddgs default), or a comma-delimited
     subset like "brave,duckduckgo". Unknown names degrade to auto. When
@@ -113,6 +117,7 @@ async def search(
         "engine": prov.get("engine"),
         "requested_engine": prov.get("requested"),
         "failed_over": prov.get("failed_over", False),
+        "empty": not results,
     }
 
 
@@ -232,8 +237,9 @@ async def search_fetch(
     """Search the web, then scrape the top ``limit`` results in parallel.
 
     Returns {"results": [...], "engine": ..., "requested_engine": ...,
-    "failed_over": bool}. Each result entry has rank, search snippet, and
-    scrape result (status/method/markdown).
+    "failed_over": bool, "empty": bool}. Each result entry has rank, search
+    snippet, and scrape result (status/method/markdown). "empty": true means
+    the search found nothing anywhere (results is [], nothing scraped).
 
     profile: name of a locally stored login session (created with
     'webget login URL --profile NAME'). Invalid names and unknown
@@ -264,6 +270,14 @@ async def search_fetch(
             "requested": engine or "auto",
             "engine": engine or "auto",
             "failed_over": False,
+        }
+    if not results:
+        return {
+            "results": [],
+            "engine": prov.get("engine"),
+            "requested_engine": prov.get("requested"),
+            "failed_over": prov.get("failed_over", False),
+            "empty": True,
         }
     urls = [r["url"] for r in results]
     scraped = await wg.scrape_many(
@@ -298,6 +312,7 @@ async def search_fetch(
         "engine": prov.get("engine"),
         "requested_engine": prov.get("requested"),
         "failed_over": prov.get("failed_over", False),
+        "empty": not out,
     }
 
 

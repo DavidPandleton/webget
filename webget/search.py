@@ -179,6 +179,20 @@ def _warn(msg):
         pass
 
 
+def _is_empty_answer(exc):
+    """True when an engine answered with zero rows without really failing.
+
+    ddgs raises DDGSException("No results found.") when every engine it
+    queried returned nothing and none of them raised (ddgs/ddgs.py:
+    ``err or "No results found."`` with ``err is None``). That is a
+    legitimate empty answer, not a search failure, so the caller must get
+    ``results: []`` instead of an error once every attempted engine has
+    answered that way. Any other exception (TLS, timeout) is a real
+    failure and still surfaces.
+    """
+    return str(exc).strip().lower().rstrip(".") == "no results found"
+
+
 def _usable_href(href):
     """Return an absolute http(s) URL for a result href, or None to drop it.
 
@@ -286,6 +300,9 @@ def search_with_provenance(
     kwargs = {} if backend is None else {"backend": backend}
     tried = []
     first_error = None
+    # First failure that is NOT a clean "No results found." answer. Only this
+    # kind turns the call into an error; an all-empty chain returns [].
+    real_error = None
 
     def _record(label, ok, latency):
         """Feed one outcome to the health ledger. Never load-bearing.
@@ -385,6 +402,8 @@ def search_with_provenance(
             return got, _prov(label)
     except Exception as e:  # noqa: BLE001 - failover is the point
         first_error = e
+        if not _is_empty_answer(e):
+            real_error = e
 
     chain = _failover_chain(backend or "auto", provider)
 
@@ -408,6 +427,8 @@ def search_with_provenance(
         except Exception as e:  # noqa: BLE001 - try the next engine
             if first_error is None:
                 first_error = e
+            if real_error is None and not _is_empty_answer(e):
+                real_error = e
             continue
         if got:
             _warn(f"engine '{label}' failed ({first_error or 'no results'}); fell back to '{alt}'")
@@ -421,14 +442,15 @@ def search_with_provenance(
             f"{attempted} engine(s); {len(chain) - attempted} untried"
         )
 
-    if first_error is not None:
-        prov = _prov(None)
-        prov["budget_exhausted"] = exhausted
-        prov["untried"] = max(0, len(chain) - attempted)
-        raise SearchError(str(first_error), provenance=prov)
     prov = _prov(None)
     prov["budget_exhausted"] = exhausted
     prov["untried"] = max(0, len(chain) - attempted)
+    if real_error is not None:
+        raise SearchError(str(real_error), provenance=prov)
+    # Every attempted engine answered with zero rows (ddgs reports that as
+    # "No results found." or as a plain empty list). That is a legitimate
+    # empty answer, not an error; provenance keeps first_error for diagnosis.
+    prov["empty"] = True
     return [], prov
 
 

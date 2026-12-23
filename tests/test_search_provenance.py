@@ -157,3 +157,47 @@ class TestProvenanceOnTotalFailure:
         res, prov = search_with_provenance("q", engine="brave")
         assert res == []
         assert prov["engine"] is None
+
+
+class TestEmptyAnswersAreNotErrors:
+    """ddgs raises DDGSException('No results found.') when its engines answer
+    with zero rows and none of them errored. That is a legitimate empty
+    answer, not a search failure: once every attempted engine has answered
+    this way the call returns [], provenance kept for diagnosis.
+
+    A real engine failure (TLS, timeout) anywhere in the chain still raises,
+    because the caller cannot tell an empty internet from a broken engine
+    otherwise.
+    """
+
+    def test_all_engines_answering_no_results_is_empty_not_error(self, fake):
+        for eng in (
+            "yahoo",
+            "google",
+            "duckduckgo",
+            "brave",
+            "mojeek",
+            "startpage",
+            "wikipedia",
+        ):
+            fake.script[eng] = ("err", "No results found.")
+        res, prov = search_with_provenance("q", engine="yahoo")
+        assert res == []
+        assert prov["engine"] is None
+        assert prov["first_error"] == "No results found."
+        assert prov["failed_over"] is True
+        assert prov.get("empty") is True
+
+    def test_real_failure_still_raises_after_an_empty_answer(self, fake):
+        fake.script["yahoo"] = ("err", "No results found.")
+        fake.script["brave"] = ("err", "TLS handshake failed")
+        with pytest.raises(RuntimeError) as ei:
+            search_with_provenance("q", engine="yahoo")
+        assert "TLS handshake failed" in str(ei.value)
+
+    def test_real_failure_still_raises_when_it_is_the_first_attempt(self, fake):
+        fake.script["yahoo"] = ("err", "TLS handshake failed")
+        fake.script["brave"] = ("err", "No results found.")
+        with pytest.raises(RuntimeError) as ei:
+            search_with_provenance("q", engine="yahoo")
+        assert "TLS handshake failed" in str(ei.value)

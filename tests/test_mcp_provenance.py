@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 import webget_mcp
 
 
@@ -88,3 +90,73 @@ class TestMCPSearchProvenance:
         out = _run(webget_mcp.search("q", limit=10**9))
         assert isinstance(out, dict)
         assert "error" in out
+
+
+class TestMCPSearchEmpty:
+    def test_empty_results_report_empty_flag_not_error(self, monkeypatch):
+        def fake_prov(query, n=5, engine=None):
+            return (
+                [],
+                {
+                    "requested": "yahoo",
+                    "engine": None,
+                    "failed_over": True,
+                    "tried": ["yahoo", "brave"],
+                    "first_error": "No results found.",
+                    "empty": True,
+                },
+            )
+
+        monkeypatch.setattr(webget_mcp.wg, "search_with_provenance", fake_prov)
+        out = _run(webget_mcp.search("q", engine="yahoo"))
+        assert out["results"] == []
+        assert out["empty"] is True
+        assert out["requested_engine"] == "yahoo"
+        assert out["engine"] is None
+        assert out["failed_over"] is True
+
+    def test_non_empty_results_report_empty_false(self, monkeypatch):
+        def fake_prov(query, n=5, engine=None):
+            return (
+                [{"title": "T", "url": "https://m.example/", "snippet": "s"}],
+                {"requested": "yahoo", "engine": "yahoo", "failed_over": False},
+            )
+
+        monkeypatch.setattr(webget_mcp.wg, "search_with_provenance", fake_prov)
+        out = _run(webget_mcp.search("q", engine="yahoo"))
+        assert out["empty"] is False
+
+    def test_real_search_failure_still_raises(self, monkeypatch):
+        from webget.search import SearchError
+
+        def fake_prov(query, n=5, engine=None):
+            raise SearchError("TLS handshake failed", provenance={"requested": "yahoo"})
+
+        monkeypatch.setattr(webget_mcp.wg, "search_with_provenance", fake_prov)
+        with pytest.raises(SearchError):
+            _run(webget_mcp.search("q", engine="yahoo"))
+
+
+class TestMCPSearchFetchEmpty:
+    def test_empty_search_returns_empty_flag_without_scraping(self, monkeypatch):
+        def fake_prov(query, n=5, engine=None):
+            return (
+                [],
+                {
+                    "requested": "yahoo",
+                    "engine": None,
+                    "failed_over": True,
+                    "first_error": "No results found.",
+                    "empty": True,
+                },
+            )
+
+        async def fail_scrape_many(urls, **kw):
+            raise AssertionError("must not scrape when there are no results")
+
+        monkeypatch.setattr(webget_mcp.wg, "search_with_provenance", fake_prov)
+        monkeypatch.setattr(webget_mcp.wg, "scrape_many", fail_scrape_many)
+        out = _run(webget_mcp.search_fetch("q", engine="yahoo"))
+        assert out["results"] == []
+        assert out["empty"] is True
+        assert out["requested_engine"] == "yahoo"
