@@ -331,11 +331,15 @@ def cmd_doctor(json_out=False):
     report["playwright_cache"] = {"path": cache, "chromium_builds": bundled}
 
     # 4. Which optional pieces of the ladder are configured.
+    # WEBGET_FIRECRAWL_KEY is the variable firecrawl.py actually reads; a
+    # doctor that checked FIRECRAWL_API_KEY reported the wrong name. The key
+    # is masked to "set" so the report never leaks the secret.
     report["env"] = {
         "WEBGET_BROWSER_CDP": os.environ.get("WEBGET_BROWSER_CDP") or None,
         "WEBGET_BROWSER_CHANNEL": os.environ.get("WEBGET_BROWSER_CHANNEL") or None,
         "WEBGET_BROWSER_PATH": os.environ.get("WEBGET_BROWSER_PATH") or None,
-        "FIRECRAWL_API_KEY": "set" if os.environ.get("FIRECRAWL_API_KEY") else None,
+        "WEBGET_FIRECRAWL_KEY": "set" if os.environ.get("WEBGET_FIRECRAWL_KEY") else None,
+        "WEBGET_SEARCH_ENGINE": os.environ.get("WEBGET_SEARCH_ENGINE") or None,
     }
 
     if json_out:

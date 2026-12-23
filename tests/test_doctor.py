@@ -88,6 +88,28 @@ class DoctorOutputTest(unittest.TestCase):
         self.assertIn("ERROR", out)
         self.assertIn("/nope/missing", out)
 
+    def test_firecrawl_env_is_reported_under_the_variable_webget_reads(self):
+        """Doctor used to check FIRECRAWL_API_KEY, which webget never reads.
+
+        `webget/firecrawl.py:firecrawl_key()` reads WEBGET_FIRECRAWL_KEY. A
+        doctor that reports the wrong name says "none set" while the ladder
+        works, or confirms a key that does nothing. The value must stay
+        masked: only "set", never the secret itself.
+        """
+        os.environ["WEBGET_FIRECRAWL_KEY"] = "fc-secret-value"
+        os.environ.pop("FIRECRAWL_API_KEY", None)
+        report = json.loads(_run_doctor(json_out=True))
+        self.assertEqual(report["env"].get("WEBGET_FIRECRAWL_KEY"), "set")
+        self.assertNotIn("FIRECRAWL_API_KEY", report["env"])
+        self.assertNotIn("fc-secret-value", json.dumps(report))
+        text = _run_doctor()
+        self.assertNotIn("fc-secret-value", text)
+
+    def test_search_engine_default_is_reported(self):
+        os.environ["WEBGET_SEARCH_ENGINE"] = "yahoo,brave"
+        report = json.loads(_run_doctor(json_out=True))
+        self.assertEqual(report["env"].get("WEBGET_SEARCH_ENGINE"), "yahoo,brave")
+
     def test_doctor_does_not_require_crawl4ai(self):
         """A missing optional dep must be reported, not raised."""
         real_import = __builtins__["__import__"] if isinstance(__builtins__, dict) else __builtins__.__import__
