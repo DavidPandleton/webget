@@ -39,6 +39,19 @@ def tool_failed(result):
     )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_engine_health(tmp_path, monkeypatch):
+    """Redirect the per-install search health ledger into the test tmp dir.
+
+    Tests that exercise search record real observations; without this, a
+    fixture engine name ("local-a", "searxng") lands in
+    ~/.local/state/webget/engine_health.json and the next real search ranks
+    engines by fake data. A test may still override WEBGET_ENGINE_HEALTH with
+    its own path (monkeypatch applies that after this fixture runs).
+    """
+    monkeypatch.setenv("WEBGET_ENGINE_HEALTH", str(tmp_path / "engine_health.json"))
+
+
 @pytest.fixture()
 def isolated_env(tmp_path, monkeypatch):
     """Point cache + profile dirs at tmp_path and clear FIRECRAWL key."""
