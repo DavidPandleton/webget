@@ -12,9 +12,10 @@ import asyncio
 import json
 import os
 import sys
+import time
 from importlib import metadata as _metadata
 
-from .cache import parse_cookie_file, parse_headers
+from .cache import cache_stats, parse_cookie_file, parse_headers
 from .crawler import crawl_site
 from .ladder import scrape_many
 from .profile import (
@@ -41,6 +42,7 @@ __doc__ = (
     "  webget profiles [--json]       List profiles and session status\n"
     "  webget logout URL --profile X  Clear auth for one domain, keep the rest\n"
     "  webget doctor [--json]         Show which browsers/tools are usable here\n"
+    "  webget cache stats [--json]    Disk-cache stats (entries, bytes, age)\n"
     "  webget plugins [--json]        List discovered external plugin commands\n"
     "  webget map URL [--limit N]     Discover URLs via sitemaps and robots.txt\n"
     "  webget crawl URL DB [--limit N] Bounded resumable crawl to SQLite\n"
@@ -431,6 +433,33 @@ def cmd_plugins(json_out=False):
         print(f"  {p['name']:<15} {p['path']}")
 
 
+def _fmt_bytes(n):
+    """Format byte count jadi string pendek (B/KB/MB/GB)."""
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n / 1024:.1f} {unit}"
+        n /= 1024
+
+
+def cmd_cache_stats(json_out=False):
+    """`webget cache stats`: ringkasan direktori cache (entries/bytes/age)."""
+    stats = cache_stats()
+    if json_out:
+        print(json.dumps(stats, indent=2))
+        return
+
+    def _human_ts(ts):
+        if ts is None:
+            return "n/a"
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+
+    print(f"cache dir : {stats['dir']}")
+    print(f"entries   : {stats['entries']}")
+    print(f"bytes     : {_fmt_bytes(stats['bytes'])}")
+    print(f"oldest    : {_human_ts(stats['oldest'])}")
+    print(f"newest    : {_human_ts(stats['newest'])}")
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help"):
@@ -516,6 +545,15 @@ def main():
         cmd = "u"
     elif cmd == "search-fetch":
         cmd = "su"
+
+    if cmd == "cache":
+        action = remaining[1] if len(remaining) > 1 else ""
+        if action == "stats":
+            cmd_cache_stats(json_out=json_out)
+        else:
+            print("usage: webget cache stats [--json]")
+        return
+
     q = remaining[1] if len(remaining) > 1 else ""
 
     def _jumlah_hasil(bawaan):
