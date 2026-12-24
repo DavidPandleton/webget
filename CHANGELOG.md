@@ -3,54 +3,6 @@
 All notable changes to webget are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and [SemVer](https://semver.org/).
 
-## [0.16.2] - 2026-10-16
-
-### Added
-- External subcommand plugin dispatcher: unknown subcommands (`webget <name>`)
-  delegate to `webget-<name>` found in `$PATH` or `~/.local/share/webget/plugins/`
-  using the Git/Cargo plugin pattern.
-- `webget plugins` CLI command to list all discovered external plugins.
-- High-level Python library client: `webget.Client`, `webget.FetchResult`, and
-  `webget.fetch` exported from the package for in-process programmatic usage.
-
-## [0.16.1] - 2026-09-25
-
-### Fixed
-- Netscape cookie files: `#HttpOnly_`-prefixed lines were treated as comments
-  and skipped, so HttpOnly cookies were never loaded. The prefix is now
-  stripped before the comment check and such cookies are marked
-  `httpOnly=True`.
-- HTTP fast path: a cookie with `expires == 0` was coerced to `-1` by
-  `expires or -1`, so an already-expired cookie looked like a non-expiring
-  session cookie and was still sent. Session cookies are represented by a
-  missing `expires` or `-1`, never `0`.
-
-## [0.16.0] - 2026-09-24
-
-### Added
-- SQLite-backed resumable crawler with URL deduplication, same-domain policy,
-  depth/page budgets, durable page persistence, and stale lease recovery.
-- `webget crawl URL DB` CLI command and MCP `crawl` tool with bounded validation
-  and JSON output.
-- Dependency-light structured extraction primitives for JSON-LD and HTML tables,
-  with explicit success, incomplete, and error states.
-- Search-provider seam plus optional HTTP `SearxngSearchProvider`; SearXNG is
-  configured externally through `WEBGET_SEARXNG_URL` and is not bundled.
-
-### Fixed
-- RSS/Atom feed titles and descriptions no longer break generated Markdown when
-  feed text contains newlines.
-- Feed descriptions are truncated at word boundaries instead of cutting words
-  in half.
-- Packaging metadata now uses the modern SPDX license form without setuptools
-  deprecation warnings.
-- CI routes MCP-dependent crawl tests to the MCP job instead of collecting them
-  in the no-MCP offline job.
-
-### Verification
-- Full offline suite, Ruff, wheel/sdist build, clean Python 3.11 install,
-  MCP stdio smoke, and GitHub Actions CI pass.
-
 ## [0.16.3] - 2026-12-24
 
 ### Added
@@ -98,6 +50,54 @@ All notable changes to webget are documented here. Format follows
   `moodle-form-passwordunmask` (substring `password`) and module requires
   lists contain `anim` (substring `nim`). Both sides now match as whole
   words; SION-style NIM/Username login-page detection is unchanged.
+
+## [0.16.2] - 2026-10-16
+
+### Added
+- External subcommand plugin dispatcher: unknown subcommands (`webget <name>`)
+  delegate to `webget-<name>` found in `$PATH` or `~/.local/share/webget/plugins/`
+  using the Git/Cargo plugin pattern.
+- `webget plugins` CLI command to list all discovered external plugins.
+- High-level Python library client: `webget.Client`, `webget.FetchResult`, and
+  `webget.fetch` exported from the package for in-process programmatic usage.
+
+## [0.16.1] - 2026-09-25
+
+### Fixed
+- Netscape cookie files: `#HttpOnly_`-prefixed lines were treated as comments
+  and skipped, so HttpOnly cookies were never loaded. The prefix is now
+  stripped before the comment check and such cookies are marked
+  `httpOnly=True`.
+- HTTP fast path: a cookie with `expires == 0` was coerced to `-1` by
+  `expires or -1`, so an already-expired cookie looked like a non-expiring
+  session cookie and was still sent. Session cookies are represented by a
+  missing `expires` or `-1`, never `0`.
+
+## [0.16.0] - 2026-09-24
+
+### Added
+- SQLite-backed resumable crawler with URL deduplication, same-domain policy,
+  depth/page budgets, durable page persistence, and stale lease recovery.
+- `webget crawl URL DB` CLI command and MCP `crawl` tool with bounded validation
+  and JSON output.
+- Dependency-light structured extraction primitives for JSON-LD and HTML tables,
+  with explicit success, incomplete, and error states.
+- Search-provider seam plus optional HTTP `SearxngSearchProvider`; SearXNG is
+  configured externally through `WEBGET_SEARXNG_URL` and is not bundled.
+
+### Fixed
+- RSS/Atom feed titles and descriptions no longer break generated Markdown when
+  feed text contains newlines.
+- Feed descriptions are truncated at word boundaries instead of cutting words
+  in half.
+- Packaging metadata now uses the modern SPDX license form without setuptools
+  deprecation warnings.
+- CI routes MCP-dependent crawl tests to the MCP job instead of collecting them
+  in the no-MCP offline job.
+
+### Verification
+- Full offline suite, Ruff, wheel/sdist build, clean Python 3.11 install,
+  MCP stdio smoke, and GitHub Actions CI pass.
 
 ## [0.15.0] - 2026-09-21
 
