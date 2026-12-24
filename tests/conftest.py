@@ -1,5 +1,6 @@
 """Shared fixtures: local test server, isolated cache/profile dirs, env isolation."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -40,15 +41,23 @@ def tool_failed(result):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_engine_health(tmp_path, monkeypatch):
-    """Redirect the per-install search health ledger into the test tmp dir.
+def _isolate_webget_env(tmp_path, monkeypatch):
+    """Clear the caller's WEBGET_* env and isolate the search health ledger.
 
-    Tests that exercise search record real observations; without this, a
-    fixture engine name ("local-a", "searxng") lands in
-    ~/.local/state/webget/engine_health.json and the next real search ranks
-    engines by fake data. A test may still override WEBGET_ENGINE_HEALTH with
-    its own path (monkeypatch applies that after this fixture runs).
+    Ambient config from a gateway shell (WEBGET_SEARCH_ENGINE=yahoo,
+    WEBGET_BROWSER_CHANNEL=chromium, WEBGET_FIRECRAWL_KEY, ...) must not
+    change test expectations; tests set what they need with monkeypatch after
+    this fixture runs. An all-empty test run outside CI must not start
+    failing just because the developer runs it inside Hermes.
+
+    The health ledger goes to tmp_path so tests that exercise search do not
+    record fake observations into ~/.local/state/webget/engine_health.json
+    (the next real search would then rank engines by fake data). A test may
+    still override WEBGET_ENGINE_HEALTH with its own path.
     """
+    for key in list(os.environ):
+        if key.startswith("WEBGET_"):
+            monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("WEBGET_ENGINE_HEALTH", str(tmp_path / "engine_health.json"))
 
 
