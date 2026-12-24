@@ -122,6 +122,37 @@ def cache_get(url, cookies, headers, max_chars, ttl, fresh=False, profile=None):
         return None
 
 
+def cache_stats():
+    """Ringkasan isi direktori cache.
+
+    Menghitung file `.json` di direktori cache, kecuali `strategy_memory.json`
+    (metadata global, bukan entri). `oldest`/`newest` adalah mtime (epoch) dari
+    entri tertua/terbaru, atau None kalau cache kosong/tidak ada.
+    """
+    d = _cache_dir()
+    stats = {"entries": 0, "bytes": 0, "oldest": None, "newest": None, "dir": d}
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return stats
+    for name in names:
+        if not name.endswith(".json") or name == "strategy_memory.json":
+            continue
+        p = os.path.join(d, name)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        stats["entries"] += 1
+        stats["bytes"] += st.st_size
+        m = st.st_mtime
+        if stats["oldest"] is None or m < stats["oldest"]:
+            stats["oldest"] = m
+        if stats["newest"] is None or m > stats["newest"]:
+            stats["newest"] = m
+    return stats
+
+
 def cache_put(url, cookies, headers, max_chars, data, profile=None):
     cache_dir = _cache_dir()
     os.makedirs(cache_dir, exist_ok=True)
