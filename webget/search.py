@@ -188,7 +188,9 @@ def _is_empty_answer(exc):
     legitimate empty answer, not a search failure, so the caller must get
     ``results: []`` instead of an error once every attempted engine has
     answered that way. Any other exception (TLS, timeout) is a real
-    failure and still surfaces.
+    failure: it surfaces when the requested engine produced it, while an
+    alternate's failure does not override the requested engine's clean
+    empty answer.
     """
     return str(exc).strip().lower().rstrip(".") == "no results found"
 
@@ -396,13 +398,22 @@ def search_with_provenance(
     except Exception:  # noqa: BLE001 - health is advisory
         _health_ranked = False
 
+    # A clean empty answer from the requested engine is a valid answer.
+    # Failover from there is best-effort: an alternate that fails hard
+    # (timeout, TLS) must not turn the requested engine's "no results" into
+    # an error. Only a real failure of the requested attempt is re-raised
+    # when nothing answers.
+    requested_was_empty = False
     try:
         got = _one(kwargs, label)
         if got:
             return got, _prov(label)
+        requested_was_empty = True
     except Exception as e:  # noqa: BLE001 - failover is the point
         first_error = e
-        if not _is_empty_answer(e):
+        if _is_empty_answer(e):
+            requested_was_empty = True
+        else:
             real_error = e
 
     chain = _failover_chain(backend or "auto", provider)
@@ -445,11 +456,12 @@ def search_with_provenance(
     prov = _prov(None)
     prov["budget_exhausted"] = exhausted
     prov["untried"] = max(0, len(chain) - attempted)
-    if real_error is not None:
+    if real_error is not None and not requested_was_empty:
         raise SearchError(str(real_error), provenance=prov)
-    # Every attempted engine answered with zero rows (ddgs reports that as
-    # "No results found." or as a plain empty list). That is a legitimate
-    # empty answer, not an error; provenance keeps first_error for diagnosis.
+    # Every attempted engine answered with zero rows (or the requested engine
+    # did, and the failover alternates only produced errors). That is a
+    # legitimate empty answer, not an error; provenance keeps first_error for
+    # diagnosis.
     prov["empty"] = True
     return [], prov
 
@@ -469,9 +481,11 @@ def search(query, n=5, engine=None, provider: SearchProvider | None = None):
     non-empty result wins. Both cases matter in practice: some engines
     raise (TLS/429), others silently return [] when they are blocked.
 
-    The fallback is announced on stderr (never silent), and the ORIGINAL
-    error is re-raised when nothing works, so the true cause survives
-    instead of a generic "all engines failed".
+    The fallback is announced on stderr (never silent). A real failure of
+    the requested engine is re-raised when nothing works, so the true cause
+    survives instead of a generic "all engines failed". When the requested
+    engine answered with zero rows, the call returns an empty list even if
+    the failover alternates failed.
 
     Returns a bare list for backward compatibility. Use
     ``search_with_provenance`` when you also need to know which engine

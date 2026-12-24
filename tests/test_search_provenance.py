@@ -182,9 +182,11 @@ class TestEmptyAnswersAreNotErrors:
     answer, not a search failure: once every attempted engine has answered
     this way the call returns [], provenance kept for diagnosis.
 
-    A real engine failure (TLS, timeout) anywhere in the chain still raises,
+    A real failure (TLS, timeout) from the REQUESTED engine still raises,
     because the caller cannot tell an empty internet from a broken engine
-    otherwise.
+    otherwise. A failover alternate's failure does not override a clean
+    empty answer from the requested engine: failover is best-effort, and
+    the engine the caller asked for already answered.
     """
 
     def test_all_engines_answering_no_results_is_empty_not_error(self, fake):
@@ -205,12 +207,14 @@ class TestEmptyAnswersAreNotErrors:
         assert prov["failed_over"] is True
         assert prov.get("empty") is True
 
-    def test_real_failure_still_raises_after_an_empty_answer(self, fake):
+    def test_alternate_failure_does_not_override_a_clean_empty_answer(self, fake):
         fake.script["yahoo"] = ("err", "No results found.")
         fake.script["brave"] = ("err", "TLS handshake failed")
-        with pytest.raises(RuntimeError) as ei:
-            search_with_provenance("q", engine="yahoo")
-        assert "TLS handshake failed" in str(ei.value)
+        res, prov = search_with_provenance("q", engine="yahoo")
+        assert res == []
+        assert prov["empty"] is True
+        assert prov["failed_over"] is True
+        assert prov["first_error"] == "No results found."
 
     def test_real_failure_still_raises_when_it_is_the_first_attempt(self, fake):
         fake.script["yahoo"] = ("err", "TLS handshake failed")
