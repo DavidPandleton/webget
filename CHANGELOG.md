@@ -3,6 +3,21 @@
 All notable changes to webget are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A clean empty answer from the requested search engine is no longer turned
+  into an error by failover alternates. Failover still runs on empty (some
+  engines are blocked silently), but when every alternate is empty or fails,
+  the call returns `results: []` with `empty: true` instead of raising an
+  alternate's timeout after the requested engine had already answered "No
+  results found.". A real failure of the requested engine still raises.
+- The test suite ignores the caller's ambient `WEBGET_*` environment. Values
+  such as `WEBGET_SEARCH_ENGINE=yahoo`, `WEBGET_BROWSER_CHANNEL=chromium`, and
+  `WEBGET_FIRECRAWL_KEY` are cleared per test (tests set what they need with
+  monkeypatch), so running pytest from a gateway shell no longer fails
+  env-sensitive expectations.
+
 ## [0.16.3] - 2026-12-24
 
 ### Added
